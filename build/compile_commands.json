@@ -1,0 +1,8 @@
+[
+{
+  "directory": "C:/VAQUERO_CLINT/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\cc.exe -DSB_CONFIG_UNITY -IC:/VAQUERO_CLINT/build/_deps/sheenbidi-src/Headers -IC:/VAQUERO_CLINT/build/_deps/sheenbidi-src/Source -O3 -DNDEBUG -w -o _deps\\sheenbidi-build\\CMakeFiles\\SheenBidi.dir\\Source\\SheenBidi.c.obj -c C:\\VAQUERO_CLINT\\build\\_deps\\sheenbidi-src\\Source\\SheenBidi.c",
+  "file": "C:/VAQUERO_CLINT/build/_deps/sheenbidi-src/Source/SheenBidi.c",
+  "output": "C:/VAQUERO_CLINT/build/_deps/sheenbidi-build/CMakeFiles/SheenBidi.dir/Source/SheenBidi.c.obj"
+}
+]
