@@ -61,39 +61,46 @@ struct Animacion
         sprite.setOrigin({ancho / 2.f, static_cast<float>(alto)});   // el punto de referencia son los pies
     }
 
-    void actualizar(Juego& juego, float dt) {
-
-    switch (juego.pantalla) {
-
+   // ===================== ACTUALIZAR =====================
+// Actualiza el juego según la pantalla en la que se encuentre.
+void actualizar(Juego& juego, float dt)
+{
+    switch (juego.pantalla)
+    {
         case Pantalla::Menu:
-            // Espera a que el jugador seleccione un modo.
+        {
+            // El menú espera la selección del jugador.
+            // Los controles se procesan mediante controlesMenu().
             break;
+        }
 
         case Pantalla::Jugando:
-
-            // Actualiza el duelo, los controles, la ronda y los personajes.
+        {
+            // Actualiza el duelo, los controles, la IA,
+            // las rondas, las miras y los personajes.
             actualizarDuelo(juego, dt);
 
-            // Si la partida terminó, pasa a la pantalla de resultados.
-            if (juego.partida.terminada) {
+            // Si la partida terminó, mostrar la pantalla final.
+            if (juego.partida.terminada)
+            {
                 juego.pantalla = Pantalla::FinPartida;
             }
 
             break;
+        }
 
         case Pantalla::FinPartida:
-
-            // La partida ya terminó.
-            // Se conserva esta pantalla hasta que el jugador
-            // decida volver al menú o salir del juego.
-
+        {
+            // Mantiene la pantalla de resultados.
+            // Los controles para volver al menú se procesan
+            // mediante controlesFin().
             break;
+        }
     }
 
-    // Actualiza los sonidos y la música en todas las pantallas.
+    // Actualiza los sonidos y la música en cualquier pantalla.
     sonido(juego);
 }
-
     void reiniciar()
     {
         tiempo = 0.f;
@@ -1312,9 +1319,6 @@ void actualizarDuelo(Juego& juego, float dt)
     // 6. Actualizar personajes.
     juego.vaquero.actualizar(dt);
     juego.esqueleto.actualizar(dt);
-
-    // 7. Actualizar sonido.
-    sonido(juego);
 
     // 8. Reiniciar los pulsos de las órdenes.
     for (int i = 0; i < 2; i++)
