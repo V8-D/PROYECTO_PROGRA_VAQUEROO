@@ -7,7 +7,7 @@
 #include <optional>
 #include <random>
 #include <string>
-
+#include <algorithm>
 // Tamaño de la ventana. Constantes, no cambian durante el juego.
 constexpr unsigned ANCHO = 800;
 constexpr unsigned ALTO  = 400;
@@ -61,24 +61,38 @@ struct Animacion
         sprite.setOrigin({ancho / 2.f, static_cast<float>(alto)});   // el punto de referencia son los pies
     }
 
-    void actualizar(float dt)
-    {
-        if (cuadros <= 0 || fps <= 0.f || finalizada)
-            return;
+    void actualizar(Juego& juego, float dt) {
 
-        tiempo += dt;
-        int cuadro = static_cast<int>(tiempo * fps);
+    switch (juego.pantalla) {
 
-        if (repetir)
-            cuadro %= cuadros;
-        else if (cuadro >= cuadros)
-        {
-            cuadro = cuadros - 1;
-            finalizada = true;
-        }
+        case Pantalla::Menu:
+            // Espera a que el jugador seleccione un modo.
+            break;
 
-        sprite.setTextureRect(sf::IntRect({cuadro * ancho, 0}, {ancho, alto}));
+        case Pantalla::Jugando:
+
+            // Actualiza el duelo, los controles, la ronda y los personajes.
+            actualizarDuelo(juego, dt);
+
+            // Si la partida terminó, pasa a la pantalla de resultados.
+            if (juego.partida.terminada) {
+                juego.pantalla = Pantalla::FinPartida;
+            }
+
+            break;
+
+        case Pantalla::FinPartida:
+
+            // La partida ya terminó.
+            // Se conserva esta pantalla hasta que el jugador
+            // decida volver al menú o salir del juego.
+
+            break;
     }
+
+    // Actualiza los sonidos y la música en todas las pantallas.
+    sonido(juego);
+}
 
     void reiniciar()
     {
@@ -370,22 +384,77 @@ struct Orden
 
 // ===================== MIRA =====================
 // La cruz que cada jugador mueve con el stick hacia su rival.
+
 struct Mira
 {
     sf::Vector2f posicion{0.f, 0.f};
-    // TODO: velocidad, límites de pantalla, forma o sprite de la cruz
 };
 
+// Actualiza el movimiento de la mira.
 void actualizarMira(Mira& mira, sf::Vector2f stick, float dt)
 {
-    // TODO: mover la cruz con el stick (velocidad constante) sin salirse de la ventana
+    constexpr float VELOCIDAD = 420.f;
+    constexpr float MARGEN = 12.f;
+
+    // Mover la cruz según la dirección del stick.
+    mira.posicion.x += stick.x * VELOCIDAD * dt;
+    mira.posicion.y += stick.y * VELOCIDAD * dt;
+
+    // Evitar que la mira salga de la ventana.
+    mira.posicion.x = std::clamp(
+        mira.posicion.x,
+        MARGEN,
+        static_cast<float>(ANCHO) - MARGEN
+    );
+
+    mira.posicion.y = std::clamp(
+        mira.posicion.y,
+        MARGEN,
+        static_cast<float>(ALTO) - MARGEN
+    );
 }
 
+// Dibuja la cruz de apuntado.
 void dibujarMira(sf::RenderWindow& window, const Mira& mira)
 {
-    // TODO: dibujar la cruz
-}
+    constexpr float TAMANO = 12.f;
+    constexpr float GROSOR = 2.f;
+    constexpr float RADIO = 3.f;
 
+    sf::Color color(255, 50, 40);
+
+    // Línea horizontal.
+    sf::RectangleShape horizontal(
+        {TAMANO * 2.f, GROSOR}
+    );
+
+    horizontal.setOrigin({TAMANO, GROSOR / 2.f});
+    horizontal.setPosition(mira.posicion);
+    horizontal.setFillColor(color);
+
+    // Línea vertical.
+    sf::RectangleShape vertical(
+        {GROSOR, TAMANO * 2.f}
+    );
+
+    vertical.setOrigin({GROSOR / 2.f, TAMANO});
+    vertical.setPosition(mira.posicion);
+    vertical.setFillColor(color);
+
+    // Círculo central.
+    sf::CircleShape centro(RADIO);
+
+    centro.setOrigin({RADIO, RADIO});
+    centro.setPosition(mira.posicion);
+    centro.setFillColor(sf::Color::Transparent);
+    centro.setOutlineColor(color);
+    centro.setOutlineThickness(1.5f);
+
+    // Dibujar todos los elementos.
+    window.draw(horizontal);
+    window.draw(vertical);
+    window.draw(centro);
+}
 
 // ===================== JUGADOR =====================
 // Las reglas de cada duelista (el dibujo está en Personaje).
