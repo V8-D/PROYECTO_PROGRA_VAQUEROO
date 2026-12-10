@@ -20,7 +20,8 @@ const float TIEMPO_LIMITE = 8;
 const float TIEMPO_RESULTADO = 1.5;
 
 const int RONDAS_IA = 5;
-const int RONDAS_MULTI = 3;
+const int CANT_RONDAS_MULTI = 3;
+const int RONDAS_MULTI[CANT_RONDAS_MULTI] = {3, 5, 9};
 
 const int BOTON_X = 1;
 const int BOTON_R2 = 7;
@@ -40,6 +41,7 @@ const float IA_FALTA_DESDE = 2;
 const int MENU = 0;
 const int JUGANDO = 1;
 const int FIN = 2;
+const int ELEGIR_RONDAS = 3;
 
 const int CONTRA_IA = 0;
 const int MULTIJUGADOR = 1;
@@ -344,6 +346,8 @@ struct Juego
 
     int pantalla = MENU;
     int opcionMenu = 0;
+    int opcionRondas = 0;
+    bool stickListo[sf::Joystick::Count];
 
     Juego(Recursos& rec)
         : recursos(rec),
@@ -363,6 +367,9 @@ struct Juego
         sonidoVictoria.setVolume(80);
         disparoVaquero.setVolume(80);
         disparoEsqueleto.setVolume(80);
+
+        for (int i = 0; i < (int)sf::Joystick::Count; i++)
+            stickListo[i] = true;
     }
 };
 
@@ -396,21 +403,16 @@ void nuevaRonda(Juego& juego)
         juego.ia = crearIA(juego.partida.rondaActual);
 }
 
-void nuevaPartida(Juego& juego, int modo)
+void nuevaPartida(Juego& juego, int modo, int rondas)
 {
     juego.partida = Partida();
     juego.partida.modo = modo;
+    juego.partida.totalRondas = rondas;
 
     if (modo == CONTRA_IA)
-    {
-        juego.partida.totalRondas = RONDAS_IA;
         juego.jugadores[1].esIA = true;
-    }
     else
-    {
-        juego.partida.totalRondas = RONDAS_MULTI;
         juego.jugadores[1].esIA = false;
-    }
     juego.jugadores[0].esIA = false;
 
     juego.pantalla = JUGANDO;
@@ -424,7 +426,7 @@ void terminarRonda(Juego& juego)
     if (juego.ronda.ganador != -1)
         p.victorias[juego.ronda.ganador]++;
 
-    int mayoria = RONDAS_MULTI / 2 + 1;
+    int mayoria = p.totalRondas / 2 + 1;
     bool yaGano = p.victorias[0] >= mayoria || p.victorias[1] >= mayoria;
 
     if (p.rondaActual >= p.totalRondas || (p.modo == MULTIJUGADOR && yaGano))
@@ -605,10 +607,30 @@ sf::Vector2f leerStick(int mando)
 void controles(Juego& juego, const sf::Event& evento)
 {
     const sf::Event::JoystickMoved* stick = evento.getIf<sf::Event::JoystickMoved>();
-    if (juego.pantalla == MENU && stick != nullptr && stick->axis == sf::Joystick::Axis::Y)
+    if (stick != nullptr && stick->axis == sf::Joystick::Axis::Y && stick->joystickId < sf::Joystick::Count)
     {
-        if (stick->position < -50) juego.opcionMenu = 0;
-        if (stick->position > 50) juego.opcionMenu = 1;
+        bool& listo = juego.stickListo[stick->joystickId];
+
+        if (juego.pantalla == MENU)
+        {
+            if (stick->position < -50) juego.opcionMenu = 0;
+            if (stick->position > 50) juego.opcionMenu = 1;
+        }
+
+        if (stick->position > -50 && stick->position < 50)
+            listo = true;
+        else if (listo)
+        {
+            listo = false;
+
+            if (juego.pantalla == ELEGIR_RONDAS)
+            {
+                if (stick->position < 0 && juego.opcionRondas > 0)
+                    juego.opcionRondas--;
+                if (stick->position > 0 && juego.opcionRondas < CANT_RONDAS_MULTI - 1)
+                    juego.opcionRondas++;
+            }
+        }
     }
 
     const sf::Event::JoystickButtonPressed* boton = evento.getIf<sf::Event::JoystickButtonPressed>();
@@ -621,10 +643,15 @@ void controles(Juego& juego, const sf::Event& evento)
         if (boton->button == BOTON_X)
         {
             if (juego.opcionMenu == 0)
-                nuevaPartida(juego, CONTRA_IA);
+                nuevaPartida(juego, CONTRA_IA, RONDAS_IA);
             else
-                nuevaPartida(juego, MULTIJUGADOR);
+                juego.pantalla = ELEGIR_RONDAS;
         }
+        break;
+
+    case ELEGIR_RONDAS:
+        if (boton->button == BOTON_X)
+            nuevaPartida(juego, MULTIJUGADOR, RONDAS_MULTI[juego.opcionRondas]);
         break;
 
     case FIN:
@@ -699,7 +726,7 @@ void pantallaMenu(sf::RenderWindow& ventana, Juego& juego)
 
     string opciones[2];
     opciones[0] = "CONTRA LA IA (" + to_string(RONDAS_IA) + " RONDAS)";
-    opciones[1] = "MULTIJUGADOR LOCAL (AL MEJOR DE " + to_string(RONDAS_MULTI) + ")";
+    opciones[1] = "MULTIJUGADOR LOCAL";
 
     for (int i = 0; i < 2; i++)
     {
@@ -707,6 +734,26 @@ void pantallaMenu(sf::RenderWindow& ventana, Juego& juego)
             escribir(ventana, f, "> " + opciones[i], 24, ANCHO / 2, 190 + i * 60, sf::Color(255, 220, 90));
         else
             escribir(ventana, f, opciones[i], 24, ANCHO / 2, 190 + i * 60, sf::Color(200, 200, 200));
+    }
+
+    escribir(ventana, f, "STICK: ELEGIR     X: ACEPTAR", 16, ANCHO / 2, ALTO - 40, sf::Color(220, 220, 220));
+}
+
+void pantallaRondas(sf::RenderWindow& ventana, Juego& juego)
+{
+    sf::Font& f = juego.recursos.fuente;
+
+    oscurecer(ventana, 150);
+    escribir(ventana, f, "MULTIJUGADOR", 56, ANCHO / 2, 40, sf::Color(240, 200, 80));
+
+    for (int i = 0; i < CANT_RONDAS_MULTI; i++)
+    {
+        string texto = "AL MEJOR DE " + to_string(RONDAS_MULTI[i]);
+
+        if (i == juego.opcionRondas)
+            escribir(ventana, f, "> " + texto, 24, ANCHO / 2, 160 + i * 50, sf::Color(255, 220, 90));
+        else
+            escribir(ventana, f, texto, 24, ANCHO / 2, 160 + i * 50, sf::Color(200, 200, 200));
     }
 
     escribir(ventana, f, "STICK: ELEGIR     X: ACEPTAR", 16, ANCHO / 2, ALTO - 40, sf::Color(220, 220, 220));
@@ -811,6 +858,8 @@ void dibujar(sf::RenderWindow& ventana, Juego& juego)
 
     if (juego.pantalla == MENU)
         pantallaMenu(ventana, juego);
+    else if (juego.pantalla == ELEGIR_RONDAS)
+        pantallaRondas(ventana, juego);
     else if (juego.pantalla == FIN)
         pantallaFin(ventana, juego);
     else
