@@ -8,76 +8,62 @@
 
 using namespace std;
 
-// ---------- configuracion ----------
 
 const int ANCHO = 800;
 const int ALTO = 400;
 
-// tiempos en segundos
-const float CAMPANA_MIN = 3;          // la campana suena entre 3 y 8 segundos despues de empezar la ronda
+const float CAMPANA_MIN = 3;
 const float CAMPANA_MAX = 8;
-const float TIEMPO_DESENFUNDAR = 1;   // plazo para sacar el revolver desde la campana
-const float TIEMPO_DISPARAR = 1;      // plazo para disparar desde que sacaste
-const float TIEMPO_LIMITE = 8;        // si nadie acierta, la ronda se termina sola
-const float TIEMPO_RESULTADO = 1.5;   // cuanto se muestra el resultado de la ronda
+const float TIEMPO_DESENFUNDAR = 1;
+const float TIEMPO_DISPARAR = 1;
+const float TIEMPO_LIMITE = 8;
+const float TIEMPO_RESULTADO = 1.5;
 
 const int RONDAS_IA = 5;
 const int RONDAS_MULTI = 3;
 
-// mandos de PS4 y PS5
 const int BOTON_X = 1;
 const int BOTON_R2 = 7;
-const float ZONA_MUERTA = 20;         // el stick va de -100 a 100
-const float VELOCIDAD_MIRA = 420;     // pixeles por segundo con el stick a fondo
+const float ZONA_MUERTA = 20;
+const float VELOCIDAD_MIRA = 420;
 
-// la hitbox se parte en cabeza, torso y piernas (las piernas son lo que sobra)
 const float PARTE_CABEZA = 0.22;
 const float PARTE_TORSO = 0.40;
 
-// dificultad de la IA: [0] es para la ronda 1 y [1] para la ultima
-const float IA_CURVA = 1.6;                   // mayor a 1: las primeras rondas son faciles y lo dificil llega al final
-const float IA_REACCION[2] = {0.75, 0.28};    // cuanto tarda en sacar despues de la campana
-const float IA_FALTA[2] = {0.25, 0.02};       // probabilidad de adelantarse a la campana
-const float IA_PRECISION[2] = {0.40, 0.95};   // probabilidad de apuntar bien
-const float IA_APUNTAR[2] = {0.90, 0.38};     // cuanto tarda en apuntar (tiene que ser menos que TIEMPO_DISPARAR)
-const float IA_FALTA_DESDE = 2;               // si se adelanta, nunca antes de estos segundos
+const float IA_CURVA = 1.6;
+const float IA_REACCION[2] = {0.75, 0.28};
+const float IA_FALTA[2] = {0.25, 0.02};
+const float IA_PRECISION[2] = {0.40, 0.95};
+const float IA_APUNTAR[2] = {0.90, 0.38};
+const float IA_FALTA_DESDE = 2;
 
-// pantallas
 const int MENU = 0;
 const int JUGANDO = 1;
 const int FIN = 2;
 
-// modos de juego
 const int CONTRA_IA = 0;
 const int MULTIJUGADOR = 1;
 
-// estados de la ronda
 const int ESPERANDO = 0;
 const int CAMPANA = 1;
 const int RESULTADO = 2;
 
-// estados de cada jugador
 const int QUIETO = 0;
 const int DESENFUNDADO = 1;
 const int DISPARO = 2;
 
 
-// numero al azar entre a y b
 float aleatorio(float a, float b)
 {
     return a + (b - a) * rand() / RAND_MAX;
 }
 
-// valor entre a y b: con t = 0 da a, con t = 1 da b
 float interpolar(float a, float b, float t)
 {
     return a + (b - a) * t;
 }
 
 
-// ---------- animaciones ----------
-
-// recorre una hoja de sprites que tiene todos los cuadros en una fila
 class Animacion
 {
 public:
@@ -85,7 +71,7 @@ public:
     int cuadros;
     int ancho, alto;
     float fps;
-    bool repetir;       // la de espera se repite, la de desenfundar se queda en el ultimo cuadro
+    bool repetir;
     float tiempo;
     bool terminada;
 
@@ -99,7 +85,7 @@ public:
         tiempo = 0;
         terminada = false;
 
-        sprite.setOrigin(sf::Vector2f(ancho / 2.0, alto));   // el origen son los pies
+        sprite.setOrigin(sf::Vector2f(ancho / 2.0, alto));
         mostrarCuadro(0);
     }
 
@@ -139,12 +125,8 @@ public:
 };
 
 
-// ---------- personajes ----------
-
-// rectangulo donde hay dibujo (pixeles que no son transparentes) entre dos alturas del primer cuadro
 sf::FloatRect cajaDibujo(const sf::Image& img, int ancho, int desde, int hasta)
 {
-    // por si la imagen es mas chica que el cuadro
     if (ancho > (int)img.getSize().x) ancho = img.getSize().x;
     if (hasta > (int)img.getSize().y) hasta = img.getSize().y;
 
@@ -165,13 +147,12 @@ sf::FloatRect cajaDibujo(const sf::Image& img, int ancho, int desde, int hasta)
         }
     }
 
-    if (maxX == -1)   // no habia nada dibujado
+    if (maxX == -1)
         return sf::FloatRect();
 
     return sf::FloatRect(sf::Vector2f(minX, minY), sf::Vector2f(maxX - minX + 1, maxY - minY + 1));
 }
 
-// lo que se ve de cada vaquero (las reglas del duelo van en Jugador)
 class Personaje
 {
 public:
@@ -181,7 +162,6 @@ public:
     bool muerto;
     float tiempoMuerte;
 
-    // hitbox en tres partes. como el personaje no se mueve, se calcula una sola vez
     sf::FloatRect cabeza, torso, piernas;
 
     Personaje(const sf::Texture& texEspera, int cuadros, int tam, float escala,
@@ -203,7 +183,6 @@ public:
 
     void calcularHitbox(const sf::Texture& textura, int tam)
     {
-        // primero se mide el cuerpo entero y despues se parte en tres
         sf::Image img = textura.copyToImage();
         sf::FloatRect cuerpo = cajaDibujo(img, tam, 0, tam);
 
@@ -213,14 +192,12 @@ public:
         int finTorso = arriba + (int)(altura * (PARTE_CABEZA + PARTE_TORSO));
         int abajo = arriba + altura;
 
-        // getTransform pasa las cajas de la imagen a la ventana (con la escala y la posicion del sprite)
         sf::Transform t = espera.sprite.getTransform();
         cabeza = t.transformRect(cajaDibujo(img, tam, arriba, finCabeza));
         torso = t.transformRect(cajaDibujo(img, tam, finCabeza, finTorso));
         piernas = t.transformRect(cajaDibujo(img, tam, finTorso, abajo));
     }
 
-    // la animacion que se esta viendo
     Animacion& actual()
     {
         if (armado)
@@ -236,10 +213,9 @@ public:
             return;
         }
 
-        // se cae de costado y se va desapareciendo
         tiempoMuerte += dt;
-        float giro = tiempoMuerte / 0.45;    // tarda 0.45 s en caer
-        float desaparecer = tiempoMuerte;    // y 1 s en desaparecer
+        float giro = tiempoMuerte / 0.45;
+        float desaparecer = tiempoMuerte;
         if (giro > 1) giro = 1;
         if (desaparecer > 1) desaparecer = 1;
 
@@ -254,7 +230,6 @@ public:
 
     void reiniciar()
     {
-        // solo la animacion que se estaba viendo pudo quedar tirada en el piso
         actual().sprite.setRotation(sf::degrees(0));
         actual().sprite.setColor(sf::Color::White);
 
@@ -267,12 +242,9 @@ public:
 };
 
 
-// ---------- imagenes, fuente y sonidos ----------
-
-// los sonidos no son obligatorios: si falta uno, SFML avisa en la consola y el juego sigue sin ese sonido
 bool cargarSonido(sf::SoundBuffer& buffer, string nombre)
 {
-    return buffer.loadFromFile("assets/" + nombre + ".wav");
+    return buffer.loadFromFile("assets/assets_" + nombre + ".wav");
 }
 
 struct Recursos
@@ -281,7 +253,6 @@ struct Recursos
     sf::Font fuente;
     sf::SoundBuffer bufCampana, bufDisparo, bufFalta, bufVictoria;
 
-    // las imagenes y la fuente si son obligatorias (si falta una, SFML dice cual en la consola)
     bool cargar()
     {
         if (!fondo.loadFromFile("assets/fondo.jpeg")) return false;
@@ -300,26 +271,24 @@ struct Recursos
 };
 
 
-// ---------- datos del duelo ----------
-
 struct Jugador
 {
     int estado = QUIETO;
-    bool quiereDesenfundar = false;   // lo marca el mando o la IA y dura un solo cuadro
+    bool quiereDesenfundar = false;
     bool quiereDisparar = false;
     sf::Vector2f mira;
-    float tiempoDesenfunde = 0;       // segundos desde la campana hasta que saco
+    float tiempoDesenfunde = 0;
     bool esIA = false;
 };
 
 struct Ronda
 {
     int estado = ESPERANDO;
-    float tiempoParaCampana = 0;      // cuenta regresiva
+    float tiempoParaCampana = 0;
     float tiempoDesdeCampana = 0;
-    float tiempoTotal = 0;            // desde que empezo la ronda
-    float tiempoResultado = 0;        // cuanto lleva mostrandose el resultado
-    int ganador = -1;                 // -1 nadie, 0 vaquero, 1 esqueleto
+    float tiempoTotal = 0;
+    float tiempoResultado = 0;
+    int ganador = -1;
     bool falta[2] = {false, false};
 };
 
@@ -331,7 +300,6 @@ struct Partida
     int victorias[2] = {0, 0};
 };
 
-// lo que la IA tiene decidido para la ronda
 struct CerebroIA
 {
     float reaccion = 0;
@@ -340,18 +308,16 @@ struct CerebroIA
     float tiempoApuntar = 0;
 
     bool faltaDecidida = false;
-    float tiempoFalta = -1;           // en que segundo se adelanta (-1 = esta ronda no lo hace)
+    float tiempoFalta = -1;
 
     bool objetivoElegido = false;
-    sf::Vector2f objetivo;            // a donde lleva la mira
-    float velocidad = 0;              // para llegar justo cuando le toca disparar
-    float apuntando = 0;              // cuanto lleva apuntando
+    sf::Vector2f objetivo;
+    float velocidad = 0;
+    float apuntando = 0;
 };
 
-// cada ronda la IA reacciona mas rapido, se adelanta menos y apunta mejor
 CerebroIA crearIA(int ronda)
 {
-    // p va de 0 en la primera ronda a 1 en la ultima, pasando por la curva
     float p = pow((ronda - 1) / (float)(RONDAS_IA - 1), IA_CURVA);
 
     CerebroIA ia;
@@ -362,23 +328,22 @@ CerebroIA crearIA(int ronda)
     return ia;
 }
 
-// todo lo del juego junto
 struct Juego
 {
     Recursos& recursos;
     sf::Sprite fondo;
-    Personaje vaquero;       // jugador 0, a la derecha
-    Personaje esqueleto;     // jugador 1, a la izquierda
+    Personaje vaquero;
+    Personaje esqueleto;
     Jugador jugadores[2];
     Ronda ronda;
     Partida partida;
     CerebroIA ia;
 
     sf::Sound sonidoCampana, sonidoFalta, sonidoVictoria;
-    sf::Sound disparoVaquero, disparoEsqueleto;   // uno para cada uno, asi si disparan casi juntos se escuchan los dos
+    sf::Sound disparoVaquero, disparoEsqueleto;
 
     int pantalla = MENU;
-    int opcionMenu = 0;      // 0 contra la IA, 1 multijugador
+    int opcionMenu = 0;
 
     Juego(Recursos& rec)
         : recursos(rec),
@@ -391,7 +356,6 @@ struct Juego
           disparoVaquero(rec.bufDisparo),
           disparoEsqueleto(rec.bufDisparo)
     {
-        // el fondo se estira para llenar la ventana
         fondo.setScale(sf::Vector2f((float)ANCHO / rec.fondo.getSize().x, (float)ALTO / rec.fondo.getSize().y));
 
         sonidoCampana.setVolume(80);
@@ -402,7 +366,6 @@ struct Juego
     }
 };
 
-// el personaje de cada jugador
 Personaje& personajeDe(Juego& juego, int i)
 {
     if (i == 0)
@@ -410,8 +373,6 @@ Personaje& personajeDe(Juego& juego, int i)
     return juego.esqueleto;
 }
 
-
-// ---------- rondas y partida ----------
 
 void nuevaRonda(Juego& juego)
 {
@@ -421,11 +382,10 @@ void nuevaRonda(Juego& juego)
     for (int i = 0; i < 2; i++)
     {
         juego.jugadores[i].estado = QUIETO;
-        juego.jugadores[i].quiereDesenfundar = false;   // por si apretaron algo mientras salia el resultado
+        juego.jugadores[i].quiereDesenfundar = false;
         juego.jugadores[i].quiereDisparar = false;
     }
 
-    // las miras empiezan en el centro, un poco separadas
     juego.jugadores[0].mira = sf::Vector2f(ANCHO / 2 - 18, ALTO / 2);
     juego.jugadores[1].mira = sf::Vector2f(ANCHO / 2 + 18, ALTO / 2);
 
@@ -464,7 +424,6 @@ void terminarRonda(Juego& juego)
     if (juego.ronda.ganador != -1)
         p.victorias[juego.ronda.ganador]++;
 
-    // en multijugador se termina antes si alguien ya gano 2 de 3
     int mayoria = RONDAS_MULTI / 2 + 1;
     bool yaGano = p.victorias[0] >= mayoria || p.victorias[1] >= mayoria;
 
@@ -478,8 +437,6 @@ void terminarRonda(Juego& juego)
 }
 
 
-// ---------- reglas del duelo ----------
-
 void desenfundar(Juego& juego, int i)
 {
     Jugador& j = juego.jugadores[i];
@@ -488,7 +445,6 @@ void desenfundar(Juego& juego, int i)
     if (r.estado == RESULTADO || j.estado != QUIETO)
         return;
 
-    // sacar antes de la campana es falta y pierdes la ronda
     if (r.estado == ESPERANDO)
     {
         r.falta[i] = true;
@@ -500,7 +456,6 @@ void desenfundar(Juego& juego, int i)
         return;
     }
 
-    // si ya paso el plazo, en esta ronda ya no puede sacar
     if (r.tiempoDesdeCampana > TIEMPO_DESENFUNDAR)
         return;
 
@@ -514,14 +469,13 @@ void disparar(Juego& juego, int i)
     Jugador& j = juego.jugadores[i];
     Ronda& r = juego.ronda;
 
-    // hay que tener el revolver afuera, hay una sola bala y un plazo para usarla
     if (r.estado == RESULTADO || j.estado != DESENFUNDADO)
         return;
     if (r.tiempoDesdeCampana > j.tiempoDesenfunde + TIEMPO_DISPARAR)
         return;
 
     j.estado = DISPARO;
-    personajeDe(juego, i).desenfunde.ultimoCuadro();   // el revolver queda afuera del todo
+    personajeDe(juego, i).desenfunde.ultimoCuadro();
 
     if (i == 0)
         juego.disparoVaquero.play();
@@ -538,17 +492,16 @@ void disparar(Juego& juego, int i)
     }
 }
 
-// true si el jugador ya no puede hacer nada mas en esta ronda
 bool sinOpciones(Juego& juego, int i)
 {
     Jugador& j = juego.jugadores[i];
     float t = juego.ronda.tiempoDesdeCampana;
 
     if (j.estado == DISPARO)
-        return true;                                   // ya gasto su bala
+        return true;
     if (j.estado == QUIETO)
-        return t > TIEMPO_DESENFUNDAR;                 // no saco a tiempo
-    return t > j.tiempoDesenfunde + TIEMPO_DISPARAR;   // saco pero no disparo a tiempo
+        return t > TIEMPO_DESENFUNDAR;
+    return t > j.tiempoDesenfunde + TIEMPO_DISPARAR;
 }
 
 void actualizarReloj(Juego& juego, float dt)
@@ -572,14 +525,11 @@ void actualizarReloj(Juego& juego, float dt)
         r.tiempoDesdeCampana += dt;
 
         if (r.tiempoDesdeCampana >= TIEMPO_LIMITE)
-            r.estado = RESULTADO;   // nadie acerto a tiempo
+            r.estado = RESULTADO;
     }
 }
 
 
-// ---------- IA ----------
-
-// la IA juega con el esqueleto (jugador 1) y pide las mismas cosas que pediria un mando
 void decidirIA(Juego& juego, float dt)
 {
     Jugador& yo = juego.jugadores[1];
@@ -589,15 +539,12 @@ void decidirIA(Juego& juego, float dt)
     if (!yo.esIA || r.estado == RESULTADO)
         return;
 
-    // antes de la campana: a veces se adelanta y comete falta
     if (r.estado == ESPERANDO)
     {
-        // se decide una sola vez por ronda si se va a adelantar y en que segundo
         if (!ia.faltaDecidida)
         {
             ia.faltaDecidida = true;
 
-            // entre los 2 segundos y un poquito antes de la campana
             float hasta = r.tiempoTotal + r.tiempoParaCampana - 0.15;
             if (aleatorio(0, 1) < ia.probFalta && hasta > IA_FALTA_DESDE)
                 ia.tiempoFalta = aleatorio(IA_FALTA_DESDE, hasta);
@@ -607,19 +554,15 @@ void decidirIA(Juego& juego, float dt)
             yo.quiereDesenfundar = true;
     }
 
-    // despues de la campana saca cuando le toca segun su reaccion
     if (r.estado == CAMPANA && yo.estado == QUIETO && r.tiempoDesdeCampana >= ia.reaccion)
         yo.quiereDesenfundar = true;
 
-    // con el revolver afuera lleva la mira hasta su objetivo y dispara
     if (yo.estado == DESENFUNDADO)
     {
-        // el objetivo se elige una sola vez
         if (!ia.objetivoElegido)
         {
             ia.objetivoElegido = true;
 
-            // segun su precision apunta al centro del torso (acierta) o un poco al costado (falla)
             sf::FloatRect t = juego.vaquero.torso;
             sf::Vector2f centro(t.position.x + t.size.x / 2, t.position.y + t.size.y / 2);
 
@@ -628,7 +571,6 @@ void decidirIA(Juego& juego, float dt)
             else
                 ia.objetivo = sf::Vector2f(t.position.x - 45, centro.y);
 
-            // velocidad justa para llegar cuando le toque disparar
             sf::Vector2f camino = ia.objetivo - yo.mira;
             ia.velocidad = sqrt(camino.x * camino.x + camino.y * camino.y) / ia.tiempoApuntar;
         }
@@ -649,15 +591,11 @@ void decidirIA(Juego& juego, float dt)
 }
 
 
-// ---------- mandos ----------
-
-// stick izquierdo, devuelve de -1 a 1 en cada eje
 sf::Vector2f leerStick(int mando)
 {
     float x = sf::Joystick::getAxisPosition(mando, sf::Joystick::Axis::X);
     float y = sf::Joystick::getAxisPosition(mando, sf::Joystick::Axis::Y);
 
-    // un stick suelto nunca marca justo 0, asi que lo que esta cerca del centro no cuenta
     if (x > -ZONA_MUERTA && x < ZONA_MUERTA) x = 0;
     if (y > -ZONA_MUERTA && y < ZONA_MUERTA) y = 0;
 
@@ -666,7 +604,6 @@ sf::Vector2f leerStick(int mando)
 
 void controles(Juego& juego, const sf::Event& evento)
 {
-    // en el menu el stick elige: arriba contra la IA, abajo multijugador
     const sf::Event::JoystickMoved* stick = evento.getIf<sf::Event::JoystickMoved>();
     if (juego.pantalla == MENU && stick != nullptr && stick->axis == sf::Joystick::Axis::Y)
     {
@@ -696,7 +633,6 @@ void controles(Juego& juego, const sf::Event& evento)
         break;
 
     case JUGANDO:
-        // el mando 0 es el vaquero y el mando 1 el esqueleto
         if (boton->joystickId < 2 && !juego.jugadores[boton->joystickId].esIA)
         {
             if (boton->button == BOTON_X)
@@ -709,9 +645,6 @@ void controles(Juego& juego, const sf::Event& evento)
 }
 
 
-// ---------- dibujo ----------
-
-// texto con borde negro. alineado: 0 a la izquierda, 0.5 centrado, 1 a la derecha
 void escribir(sf::RenderWindow& ventana, sf::Font& fuente, string texto, int tam,
               float x, float y, sf::Color color, float alineado = 0.5)
 {
@@ -726,7 +659,6 @@ void escribir(sf::RenderWindow& ventana, sf::Font& fuente, string texto, int tam
     ventana.draw(t);
 }
 
-// capa negra transparente para que se lean las letras sobre el fondo
 void oscurecer(sf::RenderWindow& ventana, int opacidad)
 {
     sf::RectangleShape capa(sf::Vector2f(ANCHO, ALTO));
@@ -734,7 +666,6 @@ void oscurecer(sf::RenderWindow& ventana, int opacidad)
     ventana.draw(capa);
 }
 
-// la mira: dos rayitas en cruz y un circulito en el medio
 void dibujarMira(sf::RenderWindow& ventana, sf::Vector2f pos, sf::Color color)
 {
     sf::RectangleShape horizontal(sf::Vector2f(24, 2));
@@ -772,7 +703,6 @@ void pantallaMenu(sf::RenderWindow& ventana, Juego& juego)
 
     for (int i = 0; i < 2; i++)
     {
-        // la opcion elegida va con flechita y en amarillo
         if (i == juego.opcionMenu)
             escribir(ventana, f, "> " + opciones[i], 24, ANCHO / 2, 190 + i * 60, sf::Color(255, 220, 90));
         else
@@ -788,13 +718,11 @@ void pantallaDuelo(sf::RenderWindow& ventana, Juego& juego)
     Partida& p = juego.partida;
     Ronda& r = juego.ronda;
 
-    // marcador: el esqueleto a la izquierda y el vaquero a la derecha, como estan parados
     escribir(ventana, f, "ESQUELETO " + to_string(p.victorias[1]), 22, 20, 12, sf::Color::White, 0);
     escribir(ventana, f, "VAQUERO " + to_string(p.victorias[0]), 22, ANCHO - 20, 12, sf::Color::White, 1);
     escribir(ventana, f, "RONDA " + to_string(p.rondaActual) + "/" + to_string(p.totalRondas),
              22, ANCHO / 2, 12, sf::Color(240, 200, 80));
 
-    // mensaje del medio
     if (r.estado == ESPERANDO)
         escribir(ventana, f, "PREPARADOS...", 48, ANCHO / 2, 90, sf::Color(230, 230, 230));
     else if (r.estado == CAMPANA)
@@ -830,14 +758,11 @@ void pantallaFin(sf::RenderWindow& ventana, Juego& juego)
 }
 
 
-// ---------- cada cuadro ----------
-
 void actualizarDuelo(Juego& juego, float dt)
 {
     juego.vaquero.actualizar(dt);
     juego.esqueleto.actualizar(dt);
 
-    // con la ronda terminada se muestra el resultado un rato y se pasa a la siguiente
     if (juego.ronda.estado == RESULTADO)
     {
         juego.ronda.tiempoResultado += dt;
@@ -846,7 +771,6 @@ void actualizarDuelo(Juego& juego, float dt)
         return;
     }
 
-    // 1. cada jugador mueve su mira con el stick, pero solo con el revolver afuera
     for (int i = 0; i < 2; i++)
     {
         Jugador& j = juego.jugadores[i];
@@ -855,14 +779,12 @@ void actualizarDuelo(Juego& juego, float dt)
 
         j.mira += leerStick(i) * VELOCIDAD_MIRA * dt;
 
-        // que no se salga de la pantalla
         if (j.mira.x < 12) j.mira.x = 12;
         if (j.mira.x > ANCHO - 12) j.mira.x = ANCHO - 12;
         if (j.mira.y < 12) j.mira.y = 12;
         if (j.mira.y > ALTO - 12) j.mira.y = ALTO - 12;
     }
 
-    // 2. la IA decide y despues se hace lo que pidio cada uno
     decidirIA(juego, dt);
 
     for (int i = 0; i < 2; i++)
@@ -876,7 +798,6 @@ void actualizarDuelo(Juego& juego, float dt)
         juego.jugadores[i].quiereDisparar = false;
     }
 
-    // 3. si ninguno de los dos puede hacer nada mas, la ronda termina sin puntos
     if (juego.ronda.estado == CAMPANA && sinOpciones(juego, 0) && sinOpciones(juego, 1))
         juego.ronda.estado = RESULTADO;
 
@@ -896,8 +817,8 @@ void dibujar(sf::RenderWindow& ventana, Juego& juego)
     {
         ventana.draw(juego.vaquero.actual().sprite);
         ventana.draw(juego.esqueleto.actual().sprite);
-        dibujarMira(ventana, juego.jugadores[0].mira, sf::Color(255, 50, 40));   // roja
-        dibujarMira(ventana, juego.jugadores[1].mira, sf::Color(50, 255, 80));   // verde
+        dibujarMira(ventana, juego.jugadores[0].mira, sf::Color(255, 50, 40));
+        dibujarMira(ventana, juego.jugadores[1].mira, sf::Color(50, 255, 80));
         pantallaDuelo(ventana, juego);
     }
 
@@ -917,15 +838,6 @@ int main()
         return 1;
 
     Juego juego(recursos);
-
-    // la musica tambien es opcional
-    sf::Music musica;
-    if (musica.openFromFile("assets/musica.ogg"))
-    {
-        musica.setLooping(true);
-        musica.setVolume(35);
-        musica.play();
-    }
 
     sf::Clock reloj;
 
